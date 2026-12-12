@@ -419,6 +419,118 @@ class EntityRegistrySpec extends ObjectBehavior
 //            ]);
 //    }
 
+    public function it_rejects_update_with_invalid_json_and_leaves_record_unchanged(
+        JsonValidator $jsonValidator,
+        EntityRepository $entityRepository,
+        Entity $entity,
+        Definition $definition,
+        User $user,
+    ): void {
+        $jsonValidator->isValid(new Json(self::EMPTY_JSON_OBJECT_AS_STRING), Argument::type(Json::class))
+            ->willReturn(true);
+        $definition->getData()->willReturn(self::EMPTY_JSON_OBJECT_AS_STRING);
+
+        $entity->getOwner()->willReturn($user);
+        $entity->toArray()->willReturn([
+            EntityInputField::DATA->value => self::EMPTY_JSON_OBJECT_AS_STRING,
+            EntityInputField::DEFINITION->value => $definition->getWrappedObject(),
+            EntityInputField::OWNER->value => $user->getWrappedObject(),
+        ]);
+        $entityRepository->read('entity-id')->willReturn($entity);
+
+        $entity->setSlug(Argument::any())->shouldNotBeCalled();
+        $entity->setData(Argument::any())->shouldNotBeCalled();
+        $entity->setParent(Argument::any())->shouldNotBeCalled();
+        $entity->setPrivate(Argument::any())->shouldNotBeCalled();
+        $entityRepository->update(Argument::any())->shouldNotBeCalled();
+
+        $this->shouldThrow(\JsonException::class)
+            ->during('updateEntity', [
+                $user,
+                'entity-id',
+                [
+                    EntityInputField::DATA->value => "['invalid']",
+                ]
+            ]);
+    }
+
+    public function it_rejects_update_with_schema_invalid_data_and_leaves_record_unchanged(
+        JsonValidator $jsonValidator,
+        EntityRepository $entityRepository,
+        Entity $entity,
+        Definition $definition,
+        User $user,
+    ): void {
+        $jsonValidator->isValid(new Json(self::EMPTY_JSON_OBJECT_AS_STRING), Argument::type(Json::class))
+            ->willReturn(true);
+        $jsonValidator->isValid(new Json('{"invalid":true}'), Argument::type(Json::class))
+            ->willReturn(false);
+        $jsonValidator->getError()->willReturn('Not valid');
+        $definition->getData()->willReturn(self::EMPTY_JSON_OBJECT_AS_STRING);
+
+        $entity->getOwner()->willReturn($user);
+        $entity->toArray()->willReturn([
+            EntityInputField::DATA->value => self::EMPTY_JSON_OBJECT_AS_STRING,
+            EntityInputField::DEFINITION->value => $definition->getWrappedObject(),
+            EntityInputField::OWNER->value => $user->getWrappedObject(),
+        ]);
+        $entityRepository->read('entity-id')->willReturn($entity);
+
+        $entity->setSlug(Argument::any())->shouldNotBeCalled();
+        $entity->setData(Argument::any())->shouldNotBeCalled();
+        $entity->setParent(Argument::any())->shouldNotBeCalled();
+        $entity->setPrivate(Argument::any())->shouldNotBeCalled();
+        $entityRepository->update(Argument::any())->shouldNotBeCalled();
+
+        $this->shouldThrow(\InvalidArgumentException::class)
+            ->during('updateEntity', [
+                $user,
+                'entity-id',
+                [
+                    EntityInputField::DATA->value => '{"invalid":true}',
+                ]
+            ]);
+    }
+
+    public function it_rejects_update_with_parent_owner_mismatch_and_leaves_record_unchanged(
+        JsonValidator $jsonValidator,
+        EntityRepository $entityRepository,
+        Entity $entity,
+        Entity $parent,
+        Definition $definition,
+        User $user,
+        User $otherUser,
+    ): void {
+        $jsonValidator->isValid(new Json(self::EMPTY_JSON_OBJECT_AS_STRING), Argument::type(Json::class))
+            ->willReturn(true);
+        $definition->getData()->willReturn(self::EMPTY_JSON_OBJECT_AS_STRING);
+        $parent->getOwner()->willReturn($otherUser);
+
+        $entity->getOwner()->willReturn($user);
+        $entity->toArray()->willReturn([
+            EntityInputField::DATA->value => self::EMPTY_JSON_OBJECT_AS_STRING,
+            EntityInputField::DEFINITION->value => $definition->getWrappedObject(),
+            EntityInputField::OWNER->value => $user->getWrappedObject(),
+        ]);
+        $entityRepository->read('entity-id')->willReturn($entity);
+
+        $entity->setSlug(Argument::any())->shouldNotBeCalled();
+        $entity->setData(Argument::any())->shouldNotBeCalled();
+        $entity->setParent(Argument::any())->shouldNotBeCalled();
+        $entity->setPrivate(Argument::any())->shouldNotBeCalled();
+        $entityRepository->update(Argument::any())->shouldNotBeCalled();
+
+        $this->shouldThrow(\InvalidArgumentException::class)
+            ->during('updateEntity', [
+                $user,
+                'entity-id',
+                [
+                    EntityInputField::DATA->value => self::EMPTY_JSON_OBJECT_AS_STRING,
+                    EntityInputField::PARENT->value => $parent,
+                ]
+            ]);
+    }
+
     public function it_can_remove_entity(
         EntityRepository $entityRepository,
         Entity $entity,

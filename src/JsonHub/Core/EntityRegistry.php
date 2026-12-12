@@ -8,16 +8,16 @@ use JsonHub\Contracts\Entity;
 use JsonHub\Contracts\EntityRepository;
 use JsonHub\Contracts\User;
 use JsonHub\Core\Types\Entity as EntityValues;
-use JsonHub\Core\Types\Json;
-use JsonHub\Core\Types\Metadata\EntityInputField;
-use JsonHub\Core\Types\Slug;
 
 class EntityRegistry
 {
+    private readonly EntityUpdatePreparer $updatePreparer;
+
     public function __construct(
         private readonly EntityRepository $entityRepository,
         private readonly EntityFactory $entityFactory,
     ) {
+        $this->updatePreparer = new EntityUpdatePreparer();
     }
 
     public function getEntity(string $entityId, User|null $authenticatedUser = null): Entity|null
@@ -56,7 +56,7 @@ class EntityRegistry
 
     public function updateEntity(User $user, string $entityId, array $toUpdate): Entity
     {
-        $this->validateEntityToUpdateArrayKeys($toUpdate);
+        $this->updatePreparer->validate($toUpdate);
         $entity = $this->entityRepository->read($entityId);
 
         if ($entity->getOwner()->getId() !== $user->getId()) {
@@ -64,8 +64,7 @@ class EntityRegistry
         }
 
         $values = $this->entityFactory->createEntity($entity->toArray());
-        $valuesToUpdate = $this->mapEntityValues($toUpdate);
-        $updatedValues = $values->set(...$valuesToUpdate);
+        $updatedValues = $this->updatePreparer->prepare($values, $toUpdate);
 
         $entity
             ->setSlug($updatedValues->slug->value)
@@ -102,44 +101,5 @@ class EntityRegistry
         if ($criteria->owner && $criteria->owner !== $authenticatedUser?->getId()) {
             throw new \InvalidArgumentException('You cannot filter entities by other users');
         }
-    }
-
-    private function validateEntityToUpdateArrayKeys(array $toUpdate): void
-    {
-        foreach (array_keys($toUpdate) as $key) {
-            if (
-                !in_array($key, [
-                EntityInputField::SLUG->value,
-                EntityInputField::DATA->value,
-                EntityInputField::PARENT->value,
-                EntityInputField::PRIVATE->value,
-                ])
-            ) {
-                throw new \InvalidArgumentException("Invalid field: $key");
-            }
-        }
-    }
-
-    private function mapEntityValues(array $toUpdate): array
-    {
-        return array_reduce(
-            array_keys($toUpdate),
-            function (array $carry, string $key) use ($toUpdate) {
-                $value = $toUpdate[$key];
-
-                return match ($key) {
-                    EntityInputField::SLUG->value => array_merge(
-                        $carry,
-                        [EntityInputField::SLUG->value => new Slug($value)]
-                    ),
-                    EntityInputField::DATA->value => array_merge(
-                        $carry,
-                        [EntityInputField::DATA->value => new Json($value)]
-                    ),
-                    default => array_merge($carry, [$key => $value]),
-                };
-            },
-            []
-        );
     }
 }
