@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace JsonHub\Core\SchemaPolicy;
 
 use JsonHub\Contracts\SchemaLibraryCheck;
+use JsonHub\Core\SchemaPolicy\Internal\SchemaAnalysis;
 use JsonHub\Core\Types\Json;
 use Throwable;
 
@@ -50,18 +51,13 @@ final class SchemaPublicationPolicy
 
     public function check(Json $schema): SchemaViolations
     {
-        $safety = (new SchemaSafetyCheck())->check($schema);
-        if (!$safety->isEmpty()) {
-            return $safety;
+        $analysis = new SchemaAnalysis($schema);
+        $analysis->collectSafetyViolations();
+        if (!$analysis->isEmpty()) {
+            return $analysis->toViolations();
         }
 
-        $document = new SchemaDocument($schema);
-
-        /** @var list<array{int, int, int, SchemaViolation}> */
-        $found = [];
-        $add = function (SchemaViolation $violation, int $guard) use (&$found, $document): void {
-            $found[] = [$document->ranks[$violation->pointer] ?? PHP_INT_MAX, $guard, count($found), $violation];
-        };
+        $document = $analysis->document;
 
         if (is_object($document->root) && property_exists($document->root, '$schema')) {
             $declared = $document->root->{'$schema'};
@@ -70,13 +66,12 @@ final class SchemaPublicationPolicy
                 || ($declared !== self::DRAFT_04_SCHEMA_ID
                     && $declared !== self::DRAFT_04_SCHEMA_ID_WITHOUT_HASH)
             ) {
-                $add(
+                $analysis->add(
                     new SchemaViolation(
                         SchemaViolationCode::UnsupportedDialect,
                         '/$schema',
                         'Unsupported dialect; only draft-04 schemas may be published.',
                     ),
-                    7,
                 );
             }
         }
@@ -84,13 +79,12 @@ final class SchemaPublicationPolicy
         foreach ($document->schemaNodes as [$pointer, $node]) {
             foreach (self::LATER_DIALECT_KEYWORDS as $keyword) {
                 if (property_exists($node, $keyword)) {
-                    $add(
+                    $analysis->add(
                         new SchemaViolation(
                             SchemaViolationCode::UnsupportedKeyword,
                             $pointer . '/' . SchemaDocument::escape($keyword),
                             'Keyword "' . $keyword . '" is not supported in draft-04.',
                         ),
-                        8,
                     );
                 }
             }
@@ -109,48 +103,11 @@ final class SchemaPublicationPolicy
         }
 
         foreach ($library->toArray() as $violation) {
-            $add($violation, self::guardFor($violation->code));
+            $analysis->add($violation);
         }
 
-        $hasSpecific = false;
-        foreach ($found as [, , , $violation]) {
-            if ($violation->code !== SchemaViolationCode::InvalidSchema || $violation->pointer !== '') {
-                $hasSpecific = true;
+        $analysis->suppressGenericRootInvalidSchema();
 
-                break;
-            }
-        }
-        if ($hasSpecific) {
-            $found = array_values(array_filter(
-                $found,
-                static fn (array $entry): bool =>
-                    $entry[3]->code !== SchemaViolationCode::InvalidSchema || $entry[3]->pointer !== '',
-            ));
-        }
-
-        usort(
-            $found,
-            static fn (array $left, array $right): int =>
-                [$left[0], $left[1], $left[2]] <=> [$right[0], $right[1], $right[2]],
-        );
-
-        return new SchemaViolations(array_map(static fn (array $entry): SchemaViolation => $entry[3], $found));
-    }
-
-    private static function guardFor(SchemaViolationCode $code): int
-    {
-        return match ($code) {
-            SchemaViolationCode::SchemaTooDeep => 0,
-            SchemaViolationCode::InvalidKeywordValue => 1,
-            SchemaViolationCode::UnsupportedIdentifier => 2,
-            SchemaViolationCode::ExternalReference => 3,
-            SchemaViolationCode::UnsupportedReference => 4,
-            SchemaViolationCode::UnresolvedReference => 5,
-            SchemaViolationCode::ReferenceCycle => 6,
-            SchemaViolationCode::UnsupportedDialect => 7,
-            SchemaViolationCode::UnsupportedKeyword => 8,
-            SchemaViolationCode::InvalidPattern => 9,
-            SchemaViolationCode::InvalidSchema => 10,
-        };
+        return $analysis->toViolations();
     }
 }
