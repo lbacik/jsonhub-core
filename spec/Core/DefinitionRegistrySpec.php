@@ -279,6 +279,101 @@ class DefinitionRegistrySpec extends ObjectBehavior
             ]);
     }
 
+    public function it_rejects_definition_update_with_invalid_json_and_leaves_record_unchanged(
+        DefinitionRepository $definitionRepository,
+        EntityRepository $entityRepository,
+        JsonSchemaValidator $jsonSchemaValidator,
+        Definition $definition,
+        Entity $parent,
+        User $user,
+    ): void {
+        $jsonSchemaValidator->isValid(new Json(self::EMPTY_JSON_OBJECT_AS_STRING))->willReturn(true);
+        $parent->getOwner()->willReturn($user);
+        $definition->getOwner()->willReturn($user);
+        $this->definitionToArrayResult($definition, $parent, $user);
+        $definitionRepository->read('definition-id')->willReturn($definition);
+
+        $definition->setSlug(Argument::any())->shouldNotBeCalled();
+        $definition->setData(Argument::any())->shouldNotBeCalled();
+        $definition->setParent(Argument::any())->shouldNotBeCalled();
+        $definitionRepository->update(Argument::any())->shouldNotBeCalled();
+        $entityRepository->count(Argument::cetera())->shouldNotBeCalled();
+
+        $this->shouldThrow(\JsonException::class)
+            ->during('updateDefinition', [
+                $user,
+                'definition-id',
+                [
+                    DefinitionInputField::DATA->value => "['invalid']",
+                ]
+            ]);
+    }
+
+    public function it_rejects_definition_update_with_invalid_schema_and_leaves_record_unchanged(
+        DefinitionRepository $definitionRepository,
+        EntityRepository $entityRepository,
+        JsonSchemaValidator $jsonSchemaValidator,
+        Definition $definition,
+        Entity $parent,
+        User $user,
+    ): void {
+        $jsonSchemaValidator->isValid(new Json(self::EMPTY_JSON_OBJECT_AS_STRING))->willReturn(true);
+        $jsonSchemaValidator->isValid(new Json('{"type": "unknown"}'))->willReturn(false);
+        $jsonSchemaValidator->getError()->willReturn('Not valid');
+        $parent->getOwner()->willReturn($user);
+        $definition->getOwner()->willReturn($user);
+        $this->definitionToArrayResult($definition, $parent, $user);
+        $definitionRepository->read('definition-id')->willReturn($definition);
+
+        $definition->setSlug(Argument::any())->shouldNotBeCalled();
+        $definition->setData(Argument::any())->shouldNotBeCalled();
+        $definition->setParent(Argument::any())->shouldNotBeCalled();
+        $definitionRepository->update(Argument::any())->shouldNotBeCalled();
+        $entityRepository->count(Argument::cetera())->shouldNotBeCalled();
+
+        $this->shouldThrow(\InvalidArgumentException::class)
+            ->during('updateDefinition', [
+                $user,
+                'definition-id',
+                [
+                    DefinitionInputField::DATA->value => '{"type": "unknown"}',
+                ]
+            ]);
+    }
+
+    public function it_rejects_definition_update_with_parent_owner_mismatch_and_leaves_record_unchanged(
+        DefinitionRepository $definitionRepository,
+        EntityRepository $entityRepository,
+        JsonSchemaValidator $jsonSchemaValidator,
+        Definition $definition,
+        Entity $parent,
+        Entity $newParent,
+        User $user,
+        User $otherUser,
+    ): void {
+        $jsonSchemaValidator->isValid(new Json(self::EMPTY_JSON_OBJECT_AS_STRING))->willReturn(true);
+        $parent->getOwner()->willReturn($user);
+        $newParent->getOwner()->willReturn($otherUser);
+        $definition->getOwner()->willReturn($user);
+        $this->definitionToArrayResult($definition, $parent, $user);
+        $definitionRepository->read('definition-id')->willReturn($definition);
+
+        $definition->setSlug(Argument::any())->shouldNotBeCalled();
+        $definition->setData(Argument::any())->shouldNotBeCalled();
+        $definition->setParent(Argument::any())->shouldNotBeCalled();
+        $definitionRepository->update(Argument::any())->shouldNotBeCalled();
+        $entityRepository->count(Argument::cetera())->shouldNotBeCalled();
+
+        $this->shouldThrow(\InvalidArgumentException::class)
+            ->during('updateDefinition', [
+                $user,
+                'definition-id',
+                [
+                    DefinitionInputField::PARENT->value => $newParent,
+                ]
+            ]);
+    }
+
     public function it_removes_a_definition(
         DefinitionRepository $definitionRepository,
         EntityRepository $entityRepository,
