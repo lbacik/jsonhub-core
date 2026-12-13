@@ -6,7 +6,7 @@ All notable changes to `jsonhub/core` are documented here. The format follows
 Terms such as Revision, Draft, Dialect and Schema Charge are defined in
 [CONTEXT.md](CONTEXT.md).
 
-## [0.3.0] - Unreleased
+## [0.3.1] - 2026-12-13
 
 Versioning primitives for globaldb R1. All additions are new types and new
 interfaces: no method was removed from, or had its signature changed in, any
@@ -91,5 +91,5 @@ release; globaldb adapters do.
 Earlier releases (v0.1 – v0.2.1) were tagged without a changelog; see the
 [tag history](https://github.com/lbacik/jsonhub-core/tags).
 
-[0.3.0]: https://github.com/lbacik/jsonhub-core/compare/v0.2.1...HEAD
+[0.3.1]: https://github.com/lbacik/jsonhub-core/compare/v0.2.1...v0.3.1
 [0.2.1]: https://github.com/lbacik/jsonhub-core/releases/tag/v0.2.1
